@@ -5,7 +5,9 @@ import { ArrowLeft, Coins, Gift, History, LogIn, Receipt, Search, Settings2, Tro
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { CrashGame, ReactionGame, SlotsGame, WheelGame } from "../games/SimpleGames";
+import { LivePanel } from "../components/LivePanel";
+import { LiveCrashGame } from "../games/LiveCrash";
+import { ReactionGame, SlotsGame, WheelGame } from "../games/SimpleGames";
 import { BaccaratGame, BlackjackGame, RouletteGame } from "../games/TableGames";
 import { DiceGame, FishingGame, KenoGame } from "../games/ArcadeGames";
 import { AndarBaharGame, DragonTigerGame, MinesGame, PlinkoGame, TeenPattiGame } from "../games/ModernGames";
@@ -152,7 +154,7 @@ export default function Home() {
               <div className="rounded-2xl border border-sky-300/15 bg-sky-500/[0.06] px-4 py-2.5 text-xs text-sky-100/80">
                 Published profit factor: <b className="text-sky-100">{rules.profitFactor.toFixed(2)}×</b> · applies to winning profit only; game outcomes remain random. Virtual points only.
               </div>
-              {active === "crash" && <CrashGame balance={balance} onBalance={onBalance} />}
+              {active === "crash" && <LiveCrashGame balance={balance} onBalance={onBalance} />}
               {active === "slots" && <SlotsGame balance={balance} onBalance={onBalance} />}
               {active === "fishing" && <FishingGame balance={balance} onBalance={onBalance} />}
               {active === "wheel" && <WheelGame balance={balance} onBalance={onBalance} />}
@@ -242,6 +244,7 @@ export default function Home() {
               )}
 
 
+              <LivePanel onJoin={() => setLocation("/games/crash")} />
               <LobbyGrid onPick={(id) => setLocation(`/games/${id}`)} loggedIn settings={rules} />
             </div>
           )}

@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import {
-  andarBaharPayout, baccaratSettle, blackjackSettle, buildDeck, cardLabel, catchFish, crashMultiplierAt, crashPoint,
+  andarBaharPayout, baccaratSettle, blackjackSettle, buildDeck, cardLabel, catchFish, 
   dealerPlay, dicePayout, dragonTigerPayout, drawKeno, handTotal, kenoMultiplier, minesMultiplier,
   placeMines, playAndarBahar, playBaccarat, playDragonTiger, playTeenPatti, plinkoDrop, plinkoMultiplier,
   randInt, reactionMultiplier, rollDice, rouletteLabel, roulettePayout, spinRoulette,
@@ -36,8 +36,6 @@ async function settle(userId: number, game: string, stake: number, multiplier: n
 }
 
 // In-memory live sessions for Crash and Fishing (single-instance demo server).
-type CrashSession = { userId: number; stake: number; point: number; startAt: number; expires: number; profitFactor: number };
-const crashSessions = new Map<string, CrashSession>();
 type FishSession = { userId: number; stake: number; totalPayout: number; expires: number; shots: number; hits: number; profitFactor: number };
 const fishSessions = new Map<number, FishSession>();
 type ReactionSession = { challengeId: string; userId: number; stake: number; readyAt: number; expires: number; settings: ArcadeSettings };
@@ -185,46 +183,6 @@ export const gamesRouter = router({
         playerValue: s.playerValue, bankerValue: s.bankerValue, winner: s.winner,
         multiplier: s.multiplier, payout: r.payout, balance: r.balance,
       };
-    }),
-
-  // ----- Crash (interactive) -----
-  crashStart: protectedProcedure.input(stakeInput).mutation(async ({ ctx, input }) => {
-    const settings = await getArcadeSettings();
-    try { await debitStake(ctx.user.id, input.stake, settings); }
-    catch (e) { fail(e instanceof Error ? e.message : "Could not place stake"); }
-    const id = `${ctx.user.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const startAt = Date.now();
-    crashSessions.set(id, { userId: ctx.user.id, stake: input.stake, point: crashPoint(), startAt, expires: startAt + 120_000, profitFactor: settings.profitFactor });
-    return { roundId: id, stake: input.stake };
-  }),
-
-  crashCashout: protectedProcedure
-    .input(z.object({ roundId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const s = crashSessions.get(input.roundId);
-      if (!s || s.userId !== ctx.user.id || s.expires < Date.now()) fail("Round expired — place a new bet");
-      crashSessions.delete(input.roundId);
-      const at = crashMultiplierAt(Date.now() - s.startAt);
-      if (at >= s.point) {
-        await recordRound(ctx.user.id, "crash", s.stake, 0, `Crashed at ${s.point.toFixed(2)}x — too late at ${at.toFixed(2)}x`);
-        const w = await ensureWallet(ctx.user.id);
-        return { cashedOut: false, crashPoint: s.point, payout: 0, balance: w.balance };
-      }
-      const payout = scaleGrossPayout(s.stake, Math.floor(s.stake * at), s.profitFactor);
-      const balance = await creditPayout(ctx.user.id, payout);
-      await recordRound(ctx.user.id, "crash", s.stake, payout, `Cashed out at ${at.toFixed(2)}x (crash was ${s.point.toFixed(2)}x)`);
-      return { cashedOut: true, crashPoint: s.point, multiplier: at, payout, balance };
-    }),
-
-  crashLost: protectedProcedure
-    .input(z.object({ roundId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const s = crashSessions.get(input.roundId);
-      if (!s || s.userId !== ctx.user.id) fail("Round not found");
-      crashSessions.delete(input.roundId);
-      await recordRound(ctx.user.id, "crash", s.stake, 0, `Crashed at ${s.point.toFixed(2)}x`);
-      const w = await ensureWallet(ctx.user.id);
-      return { crashPoint: s.point, payout: 0, balance: w.balance };
     }),
 
   // ----- Fishing (session) -----
